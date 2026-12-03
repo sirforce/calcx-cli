@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    name: Build, test, Native AOT (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Native AOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev
+      - run: dotnet restore
+      - run: dotnet build --no-restore -c Release
+      - name: Test with coverage
+        run: dotnet test --no-build -c Release -- --coverage --coverage-output-format cobertura --coverage-output coverage.cobertura.xml
+      - name: Publish a Native AOT binary
+        shell: bash
+        run: |
+          rid="$(dotnet --info | sed -n 's/^ *RID: *//p' | head -1)"
+          dotnet publish src/CalcX -c Release -r "$rid" -o dist/bin
+      - name: Smoke test the binary
+        shell: bash
+        run: eng/smoke-test.sh "dist/bin/calcx$([[ "$RUNNER_OS" == Windows ]] && echo .exe)"
+      - name: Performance metrics (quick)
+        shell: bash
+        run: python3 eng/qa/benchmark.py "dist/bin/calcx$([[ "$RUNNER_OS" == Windows ]] && echo .exe)" --quick --out dist/qa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: metrics-${{ matrix.os }}
+          path: dist/qa/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: coverage
+          path: "**/TestResults/coverage.cobertura.xml"

@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: sirforce.calcx-cli
+PackageVersion: {{VERSION}}
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: calcx.exe
+    PortableCommandAlias: calcx
+Commands:
+  - calcx
+ReleaseDate: {{DATE}}
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/sirforce/calcx-cli/releases/download/v{{VERSION}}/calcx-{{VERSION}}-win-x64.zip
+    InstallerSha256: {{SHA_win-x64}}
+  - Architecture: arm64
+    InstallerUrl: https://github.com/sirforce/calcx-cli/releases/download/v{{VERSION}}/calcx-{{VERSION}}-win-arm64.zip
+    InstallerSha256: {{SHA_win-arm64}}
+ManifestType: installer
+ManifestVersion: 1.9.0

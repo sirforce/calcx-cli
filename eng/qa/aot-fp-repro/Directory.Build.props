@@ -1,0 +1,4 @@
+<Project>
+  <!-- Intentionally empty: MSBuild stops looking here, so the repository's Directory.Build.props (warnings as
+       errors, code-style rules) doesn't apply to this standalone reproduction. -->
+</Project>

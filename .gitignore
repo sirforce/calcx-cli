@@ -1,0 +1,27 @@
+# Build output
+bin/
+obj/
+artifacts/
+publish/
+dist/
+*.nupkg
+
+# IDEs
+.vs/
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.user
+*.suo
+
+# Test results
+TestResults/
+*.trx
+coverage*.xml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# QA reference tools (eng/qa)
+.venv-qa/

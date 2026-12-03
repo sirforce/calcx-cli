@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>calcx</AssemblyName>
+    <RootNamespace>CalcX</RootNamespace>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>calcx</ToolCommandName>
+    <PackageId>calcx-cli</PackageId>
+    <Title>CalcX - a calculator for the command line</Title>
+    <Description>A calculator for the command line, scripts and pipelines: expressions, exact big integers, statistics, finance, number theory, units and calculus, with raw/JSON output and documented exit codes.</Description>
+    <PackageTags>calculator;cli;math;statistics;units;finance;terminal</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <!-- Native AOT: analyzers flag anything that wouldn't survive trimming or ahead-of-time compilation. -->
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <!-- Standalone binaries: dotnet publish src/CalcX -c Release -r <rid>  (Native AOT: one small native executable). -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType>none</DebugType>
+    <PublishDocumentationFile>false</PublishDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="CalcX.Tests" />
+  </ItemGroup>
+</Project>

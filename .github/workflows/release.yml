@@ -1,0 +1,223 @@
+name: Release
+
+# Push a tag like v2.0.0 to build Native AOT binaries for every platform and the .NET tool package, attest
+# their provenance, and create a draft GitHub release. Then run eng/finish-release.sh on a Mac to sign and
+# notarize the macOS binaries, publish the release and update the Homebrew tap (see RELEASING.md).
+#
+# Hardening: jobs that build code get no credentials beyond reading the repository. Attestation, publishing and
+# release creation run in separate jobs that only handle the built artifacts, behind the protected "release"
+# environment, with every action pinned to a commit SHA.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  validate:
+    name: Validate the tag
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: version
+        name: Tag must match VersionPrefix
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "Invalid tag $TAG" >&2; exit 1; }
+          prefix="$(sed -n 's:.*<VersionPrefix>\(.*\)</VersionPrefix>.*:\1:p' Directory.Build.props)"
+          [[ "${version%%-*}" == "$prefix" ]] || { echo "VersionPrefix $prefix doesn't match $TAG" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  binaries:
+    name: Binary (${{ matrix.rid }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - { rid: linux-x64, os: ubuntu-latest }
+          - { rid: linux-arm64, os: ubuntu-24.04-arm }
+          - { rid: osx-x64, os: macos-15-intel }
+          - { rid: osx-arm64, os: macos-latest }
+          - { rid: win-x64, os: windows-latest }
+          - { rid: win-arm64, os: windows-11-arm }
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Native AOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang zlib1g-dev
+      # No tests in this job: it restores only calcx itself, which has no third-party packages, so nothing but
+      # the SDK runs before the shipped binary is built. The tests run in the test job (locked restore).
+      - name: Publish (Native AOT)
+        shell: bash
+        run: dotnet publish src/CalcX -c Release -r "$RID" -p:Version="$VERSION" -o dist/bin
+      - name: Smoke test
+        shell: bash
+        run: eng/smoke-test.sh "dist/bin/calcx$([[ "$RID" == win-* ]] && echo .exe)"
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p release
+          if [[ "$RID" == win-* ]]; then
+            7z a "release/calcx-$VERSION-$RID.zip" ./dist/bin/calcx.exe README.md LICENSE
+          else
+            tar -czf "release/calcx-$VERSION-$RID.tar.gz" -C dist/bin calcx -C ../.. README.md LICENSE
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.rid }}
+          path: release/*
+
+  test:
+    name: Test (${{ matrix.os }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      # packages.lock.json pins the test packages by hash; locked mode refuses anything else.
+      - run: dotnet restore --locked-mode
+      - run: dotnet test -c Release --no-restore
+
+  tool:
+    name: .NET tool package
+    needs: validate
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet pack src/CalcX -c Release -p:Version="$VERSION" -o release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tool
+          path: release/*.nupkg
+
+  attest:
+    name: Attest provenance
+    needs: [validate, binaries, tool, test]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # Only the expected artifacts, and exactly the expected files: nothing another job uploaded gets attested.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tool
+          path: release
+      - name: Check the file set
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          expected="$(printf '%s\n' calcx-$VERSION-linux-x64.tar.gz calcx-$VERSION-linux-arm64.tar.gz \
+            calcx-$VERSION-osx-x64.tar.gz calcx-$VERSION-osx-arm64.tar.gz calcx-$VERSION-win-x64.zip \
+            calcx-$VERSION-win-arm64.zip calcx-cli.$VERSION.nupkg | sort)"
+          actual="$(ls -1 release | sort)"
+          [[ "$expected" == "$actual" ]] || { echo "Unexpected release files:"; diff <(echo "$expected") <(echo "$actual"); exit 1; }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/*
+
+  publish-tool:
+    name: Publish to NuGet
+    needs: [validate, attest]
+    if: vars.NUGET_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tool
+          path: release
+      # NuGet trusted publishing: a short-lived key from GitHub's OIDC token, no stored secret.
+      - id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push release/*.nupkg --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+  release:
+    name: Draft GitHub release
+    needs: [validate, attest]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      # Only the expected artifacts, and exactly the expected files: nothing another job uploaded gets attested.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: release
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tool
+          path: release
+      - name: Check the file set
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          expected="$(printf '%s\n' calcx-$VERSION-linux-x64.tar.gz calcx-$VERSION-linux-arm64.tar.gz \
+            calcx-$VERSION-osx-x64.tar.gz calcx-$VERSION-osx-arm64.tar.gz calcx-$VERSION-win-x64.zip \
+            calcx-$VERSION-win-arm64.zip calcx-cli.$VERSION.nupkg | sort)"
+          actual="$(ls -1 release | sort)"
+          [[ "$expected" == "$actual" ]] || { echo "Unexpected release files:"; diff <(echo "$expected") <(echo "$actual"); exit 1; }
+      - name: Checksums
+        run: cd release && sha256sum * > SHA256SUMS.txt && cp SHA256SUMS.txt CI-SHA256SUMS.txt && cat SHA256SUMS.txt
+      # The release stays a draft until eng/finish-release.sh verifies these files, replaces the macOS binaries
+      # with signed and notarized ones, publishes it and updates the Homebrew tap. CI-SHA256SUMS.txt keeps the
+      # checksums of exactly what CI built and attested.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: gh release create "$TAG" release/* --repo "$REPO" --title "calcx $TAG" --generate-notes --draft

@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in calcx doesn't work as expected, or gives a wrong answer
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! A wrong result is always a bug — please include the exact command.
+        For security issues, use private vulnerability reporting instead (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: calcx version
+      description: Output of `calcx --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install calcx?
+      options: [Homebrew, .NET tool, winget, Release binary, From source]
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system and shell
+      placeholder: macOS 26 / zsh, Windows 11 / PowerShell 7, Ubuntu 24.04 / bash
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: The exact commands you ran, including anything piped in.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+      description: For a wrong answer, say how you know the right one (another tool, a formula, a reference).
+    validations:
+      required: true
