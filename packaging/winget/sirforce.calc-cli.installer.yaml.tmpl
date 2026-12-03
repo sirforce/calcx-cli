@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: sirforce.calc-cli
+PackageVersion: {{VERSION}}
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: calc.exe
+    PortableCommandAlias: calc
+Commands:
+  - calc
+ReleaseDate: {{DATE}}
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/sirforce/calc-cli/releases/download/v{{VERSION}}/calc-{{VERSION}}-win-x64.zip
+    InstallerSha256: {{SHA_win-x64}}
+  - Architecture: arm64
+    InstallerUrl: https://github.com/sirforce/calc-cli/releases/download/v{{VERSION}}/calc-{{VERSION}}-win-arm64.zip
+    InstallerSha256: {{SHA_win-arm64}}
+ManifestType: installer
+ManifestVersion: 1.9.0

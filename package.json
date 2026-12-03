@@ -1,0 +1,61 @@
+{
+  "name": "@sirforce/calc-cli",
+  "version": "2.0.0",
+  "description": "A calculator for the command line, scripts and pipelines: expressions, statistics, finance, number theory, units and calculus",
+  "keywords": [
+    "calculator",
+    "cli",
+    "calc",
+    "math",
+    "statistics",
+    "units",
+    "finance",
+    "terminal",
+    "pipeline"
+  ],
+  "homepage": "https://github.com/sirforce/calcx-cli/tree/typescript#readme",
+  "bugs": "https://github.com/sirforce/calcx-cli/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sirforce/calcx-cli.git"
+  },
+  "license": "MIT",
+  "author": "Brent Ferree",
+  "type": "module",
+  "bin": {
+    "calc": "dist/calc.cjs"
+  },
+  "files": [
+    "dist/calc.cjs",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node eng/build.mjs",
+    "build:binary": "npm run build && node eng/build-binary.mjs",
+    "dev": "node eng/build.mjs && node dist/calc.cjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build && node eng/smoke-test.mjs dist/calc.cjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.10.1",
+    "@vitest/coverage-v8": "^4.0.16",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.7.4",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.48.1",
+    "vitest": "^4.0.16"
+  }
+}
